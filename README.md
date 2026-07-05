@@ -19,6 +19,47 @@
 - **不満投稿（最終登録） API:** 生テキスト、ロケーション情報、逆質問への回答、および生成されたベクトル値をデータベースへ保存します。
 - **モック AI 機能:** `MOCK_AI=true`（デフォルト）を設定することで、AWS接続がない環境でも動的にモック質問およびダミーベクトルを高速に生成し、テストやフロントエンド開発を進められます。
 
+### API 連携シーケンス
+
+以下は不満投稿から保存までのフロントエンド（FE）とバックエンド（BE）の通信シーケンスです。
+`GET /api/locations/{location_id}` は、ユーザーが現場のQRコードをスキャンした際に、フォームに施設や設備名（例: 本社4Fのコピー機A）を自動入力（プレフィル）するために一番初めに呼び出されます。
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as 現場社員
+    participant FE as フロントエンド (Next.js)
+    participant BE as バックエンド (FastAPI)
+    participant DB as データベース (PostgreSQL)
+
+    %% 1. ロケーション事前取得
+    Note over User, FE: 【ロケーション取得】
+    User->>FE: QRコードをスキャン (例: ?location_id=LOC-001)
+    FE->>BE: GET /api/locations/LOC-001
+    BE->>DB: ロケーション情報の検索
+    DB-->>BE: 施設名・設備名等の情報
+    BE-->>FE: ロケーション詳細データを返却
+    FE-->>User: フォームに設備名 (例: 「メイン複合機」) を自動入力して表示
+
+    %% 2. 逆質問生成
+    Note over User, FE: 【逆質問の生成】
+    User->>FE: 1行の不満を入力 (例: 「印刷ができない」)
+    FE->>BE: POST /api/fuman/questions (raw_text, location_id)
+    Note over BE: AIがロケーション文脈を考慮して<br/>逆質問と4つの選択肢を生成
+    BE-->>FE: 質問文 & 4つの選択肢を返却
+    FE-->>User: 選択式のダイアログを表示
+
+    %% 3. 不満の最終投稿
+    Note over User, FE: 【最終投稿と保存】
+    User->>FE: 選択肢を回答して送信
+    FE->>BE: POST /api/fuman/submit (raw_text, location_id, question, selected_option)
+    Note over BE: テキストのベクトル埋め込み生成
+    BE->>DB: 生データ・症状回答・ベクトルを保存
+    DB-->>BE: 保存成功
+    BE-->>FE: 登録完了レスポンス (submission_id)
+    FE-->>User: 投稿完了画面 (マイページ/追跡) を表示
+```
+
 ---
 
 ## API 仕様書 (OpenAPI)
