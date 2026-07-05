@@ -13,15 +13,15 @@ class QuestionRequest(BaseModel):
     location_id: Optional[str] = Field(None, description="QRコードまたはマップ選択に関連付けられた任意のロケーションID")
 
 class QuestionResponse(BaseModel):
-    question: str = Field(..., description="AIによって生成された逆質問")
-    options: List[str] = Field(..., min_length=4, max_length=4, description="AIによって生成された4つの動的選択肢")
+    question: Optional[str] = Field(None, description="AIによって生成された逆質問（十分な情報がある場合は空）")
+    options: Optional[List[str]] = Field(default=[], description="AIによって生成された動的選択肢（十分な情報がある場合は空）")
 
 class FumanSubmitRequest(BaseModel):
     raw_text: str = Field(..., min_length=1, description="1行の不満生テキスト")
     location_id: Optional[str] = Field(None, description="任意のロケーションID")
     user_id: Optional[str] = Field(None, description="任意のユーザー識別子（プレーンテキスト、外部キーなし）")
-    question: str = Field(..., description="ユーザーに提示された逆質問の内容")
-    selected_option: str = Field(..., description="ユーザーによって選択された回答/選択肢")
+    question: Optional[str] = Field(None, description="ユーザーに提示された逆質問の内容（不要な場合は省略可）")
+    selected_option: Optional[str] = Field(None, description="ユーザーによって選択された回答/選択肢（不要な場合は省略可）")
     source_type: str = Field("FUMAPO", description="不満投稿のソース種別（例: FUMAPO, SOUIKUFUU）")
 
 class FumanSubmitResponse(BaseModel):

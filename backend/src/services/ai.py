@@ -36,6 +36,16 @@ def generate_clarifying_question(raw_text: str, location_info: Optional[Dict] = 
     # 1. Bedrock が使用できない場合のモック実装
     if client is None:
         text_lower = raw_text.lower()
+        
+        # すでに十分な情報が含まれている場合は、逆質問をスキップ
+        # 文字数が長い、あるいは詳細を明示するキーワードが含まれている場合を想定
+        if len(raw_text) > 40 or any(kw in text_lower for kw in ["詳細", "原因", "解決済", "なぜなら", "影響"]):
+            logger.info("不満情報が十分に詳細であるため、逆質問の生成をスキップします。")
+            return {
+                "question": None,
+                "options": []
+            }
+            
         loc_str = f"（対象設備: {location_info['equipment_name']}）" if location_info else ""
         
         # コピー機・プリンター関連
@@ -101,15 +111,18 @@ A worker has submitted a one-line complaint: "{raw_text}"
 Location context: {location_desc}
 
 Please generate one clarifying question and exactly 4 options to narrow down the root cause (following a 5W1H approach).
+
+If the raw complaint already contains enough details, specifies the root cause clearly, or has sufficient information to be registered without further clarification, return an empty question (null) and an empty options list.
+
 Respond ONLY with a valid JSON object in the following format, with no markdown wrappers (like ```json), no explanations, and no leading/trailing text:
 {{
-  "question": "Clarifying question here",
+  "question": "Clarifying question here (or null if no clarification needed)",
   "options": [
     "Option 1",
     "Option 2",
     "Option 3",
     "Option 4"
-  ]
+  ] (or [] if no options needed)
 }}"""
 
         body = json.dumps({

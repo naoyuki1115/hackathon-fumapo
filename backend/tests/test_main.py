@@ -139,3 +139,54 @@ def test_submit_complaint_success(mock_get_db):
     
     # データベースへの INSERT が実行されたことを検証
     assert mock_cur.execute.called
+
+@patch("src.routers.fuman._fetch_location_info")
+def test_ask_clarifying_questions_skipped(mock_fetch_loc):
+    """
+    不満テキストが十分に長い/詳細な場合に逆質問生成がスキップされることをテストします。
+    """
+    mock_fetch_loc.return_value = {
+        "facility_name": "HQ Main Office",
+        "floor": "4F",
+        "area_name": "Workplace Area A",
+        "equipment_name": "Main Copier/Scanner"
+    }
+    
+    # 40文字以上の詳細なテキストを送信
+    payload = {
+        "raw_text": "本社4階のメイン複合機において、用紙をセットしたにもかかわらず用紙切れエラーが解消されず印刷が開始できません。原因を調査してください。",
+        "location_id": "LOC-001"
+    }
+    
+    response = client.post("/api/fuman/questions", json=payload)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["question"] is None
+    assert data["options"] == []
+
+@patch("src.routers.fuman.get_db_connection")
+def test_submit_complaint_no_clarification(mock_get_db):
+    """
+    逆質問を伴わずに（question/selected_optionを省略して）不満が投稿できることをテストします。
+    """
+    mock_conn = MagicMock()
+    mock_cur = MagicMock()
+    mock_conn.cursor.return_value.__enter__.return_value = mock_cur
+    mock_get_db.return_value.__enter__.return_value = mock_conn
+    mock_cur.execute.return_value = None
+    
+    payload = {
+        "raw_text": "エアコンの冷えが悪い気がする",
+        "location_id": "LOC-004",
+        "user_id": "usr_test_456",
+        # question と selected_option は省略
+        "source_type": "FUMAPO"
+    }
+    
+    response = client.post("/api/fuman/submit", json=payload)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "success"
+    assert "id" in data
+    assert "正常に完了しました" in data["message"]
+    assert mock_cur.execute.called

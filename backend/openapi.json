@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Fumapo API",
-    "description": "Backend API for Fumapo - Complaint Andon Platform (Submission & Clarification)",
+    "description": "\u3075\u307e\u307d\u30d0\u30c3\u30af\u30a8\u30f3\u30c9 API - \u4e0d\u6e80\u6295\u7a3f\u30fb\u9006\u8cea\u554f\u30d5\u30ed\u30fc",
     "version": "0.2.0"
   },
   "paths": {
@@ -12,7 +12,7 @@
           "Locations"
         ],
         "summary": "Get Location Details",
-        "description": "Retrieve location details (facility, floor, area, equipment) by location ID.\nUsed to pre-fill the complaint form when a QR code is scanned or a location is selected from the map.",
+        "description": "\u30ed\u30b1\u30fc\u30b7\u30e7\u30f3ID\u306b\u57fa\u3065\u3044\u3066\u3001\u30ed\u30b1\u30fc\u30b7\u30e7\u30f3\u8a73\u7d30\uff08\u65bd\u8a2d\u540d\u3001\u968e\u6570\u3001\u30a8\u30ea\u30a2\u3001\u5bfe\u8c61\u8a2d\u5099\u540d\uff09\u3092\u53d6\u5f97\u3057\u307e\u3059\u3002\n\u30e6\u30fc\u30b6\u30fc\u304c\u7269\u7406\u7684\u306aQR\u30b3\u30fc\u30c9\u3092\u8aad\u307f\u53d6\u3063\u305f\u969b\u3001\u307e\u305f\u306f\u7c21\u6613\u30de\u30c3\u30d7\u304b\u3089\u5834\u6240\u3092\u9078\u629e\u3057\u305f\u969b\u306b\u3001\n\u4e0d\u6e80\u6295\u7a3f\u7528\u30d5\u30a9\u30fc\u30e0\u306b\u521d\u671f\u8a2d\u5b9a\uff08\u30d7\u30ec\u30d5\u30a3\u30eb\uff09\u3059\u308b\u305f\u3081\u306b\u4f7f\u7528\u3055\u308c\u307e\u3059\u3002",
         "operationId": "get_location_details_api_locations__location_id__get",
         "parameters": [
           {
@@ -55,7 +55,7 @@
           "Fuman Submissions"
         ],
         "summary": "Ask Clarifying Questions",
-        "description": "Analyze the raw complaint and generate a context-specific clarifying question \nand 4 potential choices to narrow down the issue.",
+        "description": "\u5165\u529b\u3055\u308c\u305f\u4e0d\u6e80\u306e\u751f\u30c6\u30ad\u30b9\u30c8\u3092\u5206\u6790\u3057\u3001\u6587\u8108\u306b\u5fdc\u3058\u305f\u9006\u8cea\u554f\uff08\u6df1\u6398\u308a\u8cea\u554f\uff09\u3068\n\u7d5e\u308a\u8fbc\u307f\u306e\u305f\u3081\u306e4\u3064\u306e\u9078\u629e\u80a2\u3092\u52d5\u7684\u306b\u751f\u6210\u3057\u307e\u3059\u3002",
         "operationId": "ask_clarifying_questions_api_fuman_questions_post",
         "requestBody": {
           "content": {
@@ -97,7 +97,7 @@
           "Fuman Submissions"
         ],
         "summary": "Submit Complaint",
-        "description": "Finalize and save the complaint submission, including raw text, \nlocation metadata, user answers to clarifying questions, and optional embedding.",
+        "description": "\u4e0d\u6e80\u6295\u7a3f\u306e\u6700\u7d42\u767b\u9332\u3092\u884c\u3044\u3001\u751f\u30c6\u30ad\u30b9\u30c8\u3001\u30ed\u30b1\u30fc\u30b7\u30e7\u30f3\u60c5\u5831\u3001\u9006\u8cea\u554f\u3078\u306e\u56de\u7b54\u3001\n\u304a\u3088\u3073\u751f\u6210\u3055\u308c\u305f\u30d9\u30af\u30c8\u30eb\u57cb\u3081\u8fbc\u307f\u3092\u30c7\u30fc\u30bf\u30d9\u30fc\u30b9\u306b\u4fdd\u5b58\u3057\u307e\u3059\u3002",
         "operationId": "submit_complaint_api_fuman_submit_post",
         "requestBody": {
           "content": {
@@ -136,7 +136,7 @@
     "/": {
       "get": {
         "summary": "Read Root",
-        "description": "Welcome endpoint confirming service health and mock status.",
+        "description": "\u30b5\u30fc\u30d3\u30b9\u306e\u7a3c\u50cd\u72b6\u614b\u3068\u30e2\u30c3\u30af\u30e2\u30fc\u30c9\u306e\u8a2d\u5b9a\u72b6\u6cc1\u3092\u78ba\u8a8d\u3059\u308b\u305f\u3081\u306e\u30a6\u30a7\u30eb\u30ab\u30e0\u30a8\u30f3\u30c9\u30dd\u30a4\u30f3\u30c8\u3002",
         "operationId": "read_root__get",
         "responses": {
           "200": {
@@ -153,7 +153,7 @@
     "/health": {
       "get": {
         "summary": "Health Check",
-        "description": "Perform a quick service check verifying database availability.",
+        "description": "\u30c7\u30fc\u30bf\u30d9\u30fc\u30b9\u3078\u306e\u63a5\u7d9a\u78ba\u8a8d\u3092\u542b\u3080\u7c21\u6613\u7684\u306a\u30d8\u30eb\u30b9\u30c1\u30a7\u30c3\u30af\u3092\u5b9f\u884c\u3057\u307e\u3059\u3002",
         "operationId": "health_check_health_get",
         "responses": {
           "200": {
@@ -176,7 +176,7 @@
             "type": "string",
             "minLength": 1,
             "title": "Raw Text",
-            "description": "One-line raw complaint text"
+            "description": "1\u884c\u306e\u4e0d\u6e80\u751f\u30c6\u30ad\u30b9\u30c8"
           },
           "location_id": {
             "anyOf": [
@@ -188,7 +188,7 @@
               }
             ],
             "title": "Location Id",
-            "description": "Optional location ID"
+            "description": "\u4efb\u610f\u306e\u30ed\u30b1\u30fc\u30b7\u30e7\u30f3ID"
           },
           "user_id": {
             "anyOf": [
@@ -200,30 +200,42 @@
               }
             ],
             "title": "User Id",
-            "description": "Optional user identifier (plain text, no foreign key)"
+            "description": "\u4efb\u610f\u306e\u30e6\u30fc\u30b6\u30fc\u8b58\u5225\u5b50\uff08\u30d7\u30ec\u30fc\u30f3\u30c6\u30ad\u30b9\u30c8\u3001\u5916\u90e8\u30ad\u30fc\u306a\u3057\uff09"
           },
           "question": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Question",
-            "description": "The clarifying question that was asked"
+            "description": "\u30e6\u30fc\u30b6\u30fc\u306b\u63d0\u793a\u3055\u308c\u305f\u9006\u8cea\u554f\u306e\u5185\u5bb9\uff08\u4e0d\u8981\u306a\u5834\u5408\u306f\u7701\u7565\u53ef\uff09"
           },
           "selected_option": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Selected Option",
-            "description": "The option/answer selected by the user"
+            "description": "\u30e6\u30fc\u30b6\u30fc\u306b\u3088\u3063\u3066\u9078\u629e\u3055\u308c\u305f\u56de\u7b54/\u9078\u629e\u80a2\uff08\u4e0d\u8981\u306a\u5834\u5408\u306f\u7701\u7565\u53ef\uff09"
           },
           "source_type": {
             "type": "string",
             "title": "Source Type",
-            "description": "Source type of the submission (e.g. FUMAPO, SOUIKUFUU)",
+            "description": "\u4e0d\u6e80\u6295\u7a3f\u306e\u30bd\u30fc\u30b9\u7a2e\u5225\uff08\u4f8b: FUMAPO, SOUIKUFUU\uff09",
             "default": "FUMAPO"
           }
         },
         "type": "object",
         "required": [
-          "raw_text",
-          "question",
-          "selected_option"
+          "raw_text"
         ],
         "title": "FumanSubmitRequest"
       },
@@ -232,17 +244,17 @@
           "status": {
             "type": "string",
             "title": "Status",
-            "description": "Status of the submission (e.g., success, error)"
+            "description": "\u767b\u9332\u7d50\u679c\u306e\u30b9\u30c6\u30fc\u30bf\u30b9\uff08\u4f8b: success, error\uff09"
           },
           "id": {
             "type": "string",
             "title": "Id",
-            "description": "Unique ID of the saved submission"
+            "description": "\u4fdd\u5b58\u3055\u308c\u305f\u4e0d\u6e80\u6295\u7a3f\u306e\u30e6\u30cb\u30fc\u30afID"
           },
           "message": {
             "type": "string",
             "title": "Message",
-            "description": "A friendly confirmation message"
+            "description": "\u767b\u9332\u5b8c\u4e86\u6642\u306e\u78ba\u8a8d\u30e1\u30c3\u30bb\u30fc\u30b8"
           }
         },
         "type": "object",
@@ -305,7 +317,7 @@
             "type": "string",
             "minLength": 1,
             "title": "Raw Text",
-            "description": "One-line raw complaint text"
+            "description": "1\u884c\u306e\u4e0d\u6e80\u751f\u30c6\u30ad\u30b9\u30c8"
           },
           "location_id": {
             "anyOf": [
@@ -317,7 +329,7 @@
               }
             ],
             "title": "Location Id",
-            "description": "Optional location ID associated with QR or map selection"
+            "description": "QR\u30b3\u30fc\u30c9\u307e\u305f\u306f\u30de\u30c3\u30d7\u9078\u629e\u306b\u95a2\u9023\u4ed8\u3051\u3089\u308c\u305f\u4efb\u610f\u306e\u30ed\u30b1\u30fc\u30b7\u30e7\u30f3ID"
           }
         },
         "type": "object",
@@ -329,26 +341,35 @@
       "QuestionResponse": {
         "properties": {
           "question": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Question",
-            "description": "Clarifying question generated by AI"
+            "description": "AI\u306b\u3088\u3063\u3066\u751f\u6210\u3055\u308c\u305f\u9006\u8cea\u554f\uff08\u5341\u5206\u306a\u60c5\u5831\u304c\u3042\u308b\u5834\u5408\u306f\u7a7a\uff09"
           },
           "options": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "maxItems": 4,
-            "minItems": 4,
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Options",
-            "description": "Four dynamic options generated by AI"
+            "description": "AI\u306b\u3088\u3063\u3066\u751f\u6210\u3055\u308c\u305f\u52d5\u7684\u9078\u629e\u80a2\uff08\u5341\u5206\u306a\u60c5\u5831\u304c\u3042\u308b\u5834\u5408\u306f\u7a7a\uff09",
+            "default": []
           }
         },
         "type": "object",
-        "required": [
-          "question",
-          "options"
-        ],
         "title": "QuestionResponse"
       },
       "ValidationError": {
