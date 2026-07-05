@@ -1,4 +1,5 @@
 import os
+
 import psycopg
 from fastapi import FastAPI, HTTPException
 
@@ -30,4 +31,4 @@ def health_check():
         raise HTTPException(
             status_code=500,
             detail=f"Database connection failure: {str(e)}"
-        )
+        ) from e
