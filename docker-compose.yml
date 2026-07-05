@@ -17,7 +17,7 @@ services:
       retries: 5
 
   api:
-    build: .
+    build: ./backend
     container_name: fumapo_api
     command: uvicorn src.main:app --host 0.0.0.0 --port 8000 --reload
     ports:
@@ -26,8 +26,8 @@ services:
       DATABASE_URL: postgresql://postgres:postgres@db:5432/fumapo
       ENVIRONMENT: local
     volumes:
-      - ./src:/app/src
-      - ./tests:/app/tests
+      - ./backend/src:/app/src
+      - ./backend/tests:/app/tests
     depends_on:
       db:
         condition: service_healthy
