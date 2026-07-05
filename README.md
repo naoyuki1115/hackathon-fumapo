@@ -1,65 +1,65 @@
-# Fumapo Backend API
+# ふまぽ バックエンド API
 
-Backend API services for **Fumapo** (Employee dissatisfaction tracking and resolution platform), built with FastAPI, PostgreSQL (+ pgvector), and managed using `uv`.
+ふまぽ（現場社員の不満 Andon・課題可視化プラットフォーム）のバックエンド API サービスです。FastAPI、PostgreSQL (+ pgvector) を使用し、Pythonのプロジェクト・パッケージ管理ツールである `uv` を採用して構成されています。
 
-## Technical Stack
+## 技術スタック
 
-- **Framework:** FastAPI
-- **Database:** PostgreSQL 16 + pgvector
-- **Package & Project Manager:** [uv](https://github.com/astral-sh/uv)
-- **Containerization:** Docker & Docker Compose
+- **フレームワーク:** FastAPI
+- **データベース:** PostgreSQL 16 + pgvector (ベクトル検索拡張)
+- **パッケージ & プロジェクト管理:** [uv](https://github.com/astral-sh/uv)
+- **コンテナ化:** Docker & Docker Compose
 
 ---
 
-## Getting Started
+## クイックスタート
 
-### Prerequisites
+### 前提条件
 
-- [Docker](https://www.docker.com/) and Docker Compose installed.
+- [Docker](https://www.docker.com/) および Docker Compose がインストールされていること。
 
-### Run with Docker Compose
+### Docker Compose での起動方法
 
-To spin up the PostgreSQL database and FastAPI backend API in a unified local container network:
+以下のコマンドを実行して、ローカルの開発用コンテナ環境（FastAPI アプリケーションと pgvector 搭載 PostgreSQL データベース）を起動します。
 
 ```bash
-# Build and run containers in background
+# イメージのビルドとコンテナのバックグラウンド起動
 docker compose up --build -d
 ```
 
-Once started:
-- FastAPI will be accessible at [http://localhost:8000](http://localhost:8000)
-- PostgreSQL will be running on port `5432`
+起動後：
+- FastAPI アプリケーション: [http://localhost:8000](http://localhost:8000) でアクセス可能
+- PostgreSQL データベース: ポート `5432` で起動
 
-To check logs:
+ログの確認方法：
 ```bash
 docker compose logs -f
 ```
 
-To stop containers:
+コンテナの停止方法：
 ```bash
 docker compose down
 ```
 
 ---
 
-## Verifying the Setup
+## 動作確認・検証
 
-### Endpoint Testing
+### ヘルスチェックエンドポイントの確認
 
-Verify that both the API and database connectivity are healthy by visiting the health check endpoint:
+API サーバーとデータベース接続が正常であることを確認するために、ヘルスチェックエンドポイントへリクエストを送信します。
 
 ```bash
 curl http://localhost:8000/health
 ```
 
-Expected Output:
+期待されるレスポンス:
 ```json
 {"status":"healthy","database":"connected"}
 ```
 
-### Running Tests
+### 自動テストの実行
 
-Execute the test suite in the running backend API container:
+コンテナ内で pytest スイートを実行して、動作が正常であることを確認します。
 
 ```bash
 docker compose exec api pytest
@@ -67,7 +67,7 @@ docker compose exec api pytest
 
 ---
 
-## Project Structure
+## プロジェクト構造
 
 ```
 ├── Dockerfile
@@ -82,7 +82,9 @@ docker compose exec api pytest
 
 ---
 
-## Development Guidelines
+## 開発ガイドライン
 
-- **Code Documentation:** All inline comments, docstrings, and documentation within the codebase MUST be written in **English**.
-- **Package Management:** Use `uv` for managing dependencies. If you add a package locally, make sure to commit the updated `pyproject.toml` and `uv.lock` (if generated).
+- **コード内のドキュメント言語**:
+  コード内のインラインコメント、Docstring、および JSDoc 等は原則として **英語（English）** で記述してください。
+- **パッケージの管理**:
+  パッケージの追加や変更は `uv` を使用して行います。パッケージを追加した場合は、更新された `pyproject.toml` と `uv.lock` を忘れずに Git コミットに含めてください。
