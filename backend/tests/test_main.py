@@ -8,7 +8,7 @@ client = TestClient(app)
 
 def test_read_root():
     """
-    Test that the root endpoint returns 200 OK and expected welcome message.
+    ルートエンドポイントが 200 OK と期待されるウェルカムメッセージを返すことをテストします。
     """
     response = client.get("/")
     assert response.status_code == 200
@@ -19,7 +19,7 @@ def test_read_root():
 @patch("src.main.get_db_connection")
 def test_health_check_healthy(mock_get_db):
     """
-    Test the health check endpoint returns 200 when database is available.
+    データベース接続が確立されている場合に、ヘルスチェックが 200 を返すことをテストします。
     """
     mock_conn = MagicMock()
     mock_cur = MagicMock()
@@ -35,19 +35,19 @@ def test_health_check_healthy(mock_get_db):
 @patch("src.main.get_db_connection")
 def test_health_check_unhealthy(mock_get_db):
     """
-    Test the health check endpoint returns 500 when database connection fails.
+    データベース接続が失敗した場合に、ヘルスチェックが 500 エラーを返すことをテストします。
     """
     mock_get_db.side_effect = Exception("Connection refused")
     
     response = client.get("/health")
     assert response.status_code == 500
     data = response.json()
-    assert "Database connection failure" in data["detail"]
+    assert "データベース接続エラー" in data["detail"]
 
 @patch("src.routers.locations.get_db_connection")
 def test_get_location_success(mock_get_db):
     """
-    Test location detail lookup returns matching location info.
+    ロケーション詳細取得が正しいロケーション情報を返すことをテストします。
     """
     mock_conn = MagicMock()
     mock_cur = MagicMock()
@@ -70,7 +70,7 @@ def test_get_location_success(mock_get_db):
 @patch("src.routers.locations.get_db_connection")
 def test_get_location_not_found(mock_get_db):
     """
-    Test location detail lookup returns 404 when location is missing.
+    ロケーションが存在しない場合に 404 エラーを返すことをテストします。
     """
     mock_conn = MagicMock()
     mock_cur = MagicMock()
@@ -82,12 +82,12 @@ def test_get_location_not_found(mock_get_db):
     response = client.get("/api/locations/LOC-MISSING")
     assert response.status_code == 404
     data = response.json()
-    assert "not found" in data["detail"]
+    assert "見つかりません" in data["detail"]
 
 @patch("src.routers.fuman._fetch_location_info")
 def test_ask_clarifying_questions(mock_fetch_loc):
     """
-    Test endpoint for generating clarifying question and options based on raw complaint text.
+    不満の生テキストから逆質問と選択肢を生成するエンドポイントをテストします。
     """
     mock_fetch_loc.return_value = {
         "facility_name": "HQ Main Office",
@@ -111,22 +111,22 @@ def test_ask_clarifying_questions(mock_fetch_loc):
 @patch("src.routers.fuman.get_db_connection")
 def test_submit_complaint_success(mock_get_db):
     """
-    Test final complaint submission saves raw text, answers, and location info correctly.
+    不満の最終投稿が正常に登録・保存されることをテストします。
     """
     mock_conn = MagicMock()
     mock_cur = MagicMock()
     mock_conn.cursor.return_value.__enter__.return_value = mock_cur
     mock_get_db.return_value.__enter__.return_value = mock_conn
     
-    # Mock regtype query to return True (database has vector column type)
+    # DBに vector カラムタイプが存在する状態をモック
     mock_cur.execute.return_value = None
     
     payload = {
         "raw_text": "コピー機で印刷ができない",
         "location_id": "LOC-001",
         "user_id": "usr_test_123",
-        "question": "What is the specific issue with the copier/printer?",
-        "selected_option": "Paper is jammed inside the main tray or feeder",
+        "question": "コピー機・プリンターの不具合について、具体的な状態はどうなっていますか？",
+        "selected_option": "用紙が内部で詰まっている（エラー表示あり）",
         "source_type": "FUMAPO"
     }
     
@@ -135,7 +135,7 @@ def test_submit_complaint_success(mock_get_db):
     data = response.json()
     assert data["status"] == "success"
     assert "id" in data
-    assert "registered and saved successfully" in data["message"]
+    assert "正常に完了しました" in data["message"]
     
-    # Assert DB insert was attempted
+    # データベースへの INSERT が実行されたことを検証
     assert mock_cur.execute.called

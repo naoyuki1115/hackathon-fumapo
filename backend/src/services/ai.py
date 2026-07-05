@@ -8,11 +8,11 @@ logger = logging.getLogger("fumapo.services.ai")
 
 def get_bedrock_client():
     """
-    Initialize and return the AWS Bedrock Runtime client.
-    Returns None if MOCK_AI is enabled or if client initialization fails.
+    AWS Bedrock Runtime クライアントを初期化して返します。
+    MOCK_AI が有効な場合、または初期化に失敗した場合は None を返します。
     """
     if config.MOCK_AI:
-        logger.info("Mock AI mode is active. Bedrock client will not be initialized.")
+        logger.info("モック AI モードが有効です。Bedrock クライアントは初期化されません。")
         return None
     try:
         session = boto3.Session(
@@ -23,77 +23,77 @@ def get_bedrock_client():
         )
         return session.client("bedrock-runtime")
     except Exception as e:
-        logger.warning("Failed to initialize Bedrock client: %s. Falling back to Mock AI mode.", e)
+        logger.warning("Bedrock クライアントの初期化に失敗しました: %s。モック AI モードにフォールバックします。", e)
         return None
 
 def generate_clarifying_question(raw_text: str, location_info: Optional[Dict] = None) -> Dict:
     """
-    Generate a clarifying question and exactly 4 options based on raw complaint text and location.
-    If Bedrock is unavailable or Mock AI mode is enabled, it generates mock responses based on keywords.
+    不満テキストと位置情報に基づいて、逆質問と4つの選択肢を生成します。
+    Bedrock が利用できない、またはモック AI モードが有効な場合、キーワードに基づいたモック応答を生成します。
     """
     client = get_bedrock_client()
     
-    # 1. Mock implementation if Bedrock is not used/available
+    # 1. Bedrock が使用できない場合のモック実装
     if client is None:
         text_lower = raw_text.lower()
-        loc_str = f" at {location_info['equipment_name']}" if location_info else ""
+        loc_str = f"（対象設備: {location_info['equipment_name']}）" if location_info else ""
         
-        # Copier / Printer related
+        # コピー機・プリンター関連
         if any(kw in text_lower for kw in ["copy", "copier", "print", "printer", "コピー", "プリンタ", "印刷", "複合機"]):
             return {
-                "question": f"What is the specific issue with the copier/printer{loc_str}?",
+                "question": f"コピー機・プリンターの不具合について、具体的な状態はどうなっていますか？{loc_str}",
                 "options": [
-                    "Paper is jammed inside the main tray or feeder",
-                    "Toner/ink is empty, or error light is blinking red",
-                    "Device does not power on (completely unresponsive)",
-                    "PC fails to send print jobs (connection/network issue)"
+                    "用紙が内部で詰まっている（エラー表示あり）",
+                    "トナーやインクが切れている、またはエラーランプが赤点滅している",
+                    "主電源が入らない（ボタンを押しても無反応）",
+                    "PCから印刷ジョブが送信されない（接続・ネットワークの不具合）"
                 ]
             }
         
-        # Air conditioner / HVAC related
+        # エアコン・空調関連
         if any(kw in text_lower for kw in ["air", "ac", "hvac", "cool", "heat", "temp", "エアコン", "空調", "暑い", "寒い", "冷房", "暖房"]):
             return {
-                "question": f"What seems to be the issue with the air conditioning{loc_str}?",
+                "question": f"エアコン・空調の不具合について、具体的にどのような状態ですか？{loc_str}",
                 "options": [
-                    "Air is blowing, but the room temperature does not adjust (not cooling/heating)",
-                    "No air flow at all (power light is on but fan is dead)",
-                    "Water leakage or abnormal noise coming from the AC unit",
-                    "Remote controller is missing, unresponsive, or displaying an error code"
+                    "風は出ているが、設定温度通りに冷暖房が効かない",
+                    "まったく風が出ない（電源ランプはつくがファンが回らない）",
+                    "エアコン本体から水漏れしている、または異常な音がする",
+                    "リモコンが見当たらない、またはリモコンが効かない（エラー表示あり）"
                 ]
             }
             
-        # Meeting Room / Projector / Monitor related
+        # 会議室・プロジェクター・モニター関連
         if any(kw in text_lower for kw in ["meeting", "room", "projector", "monitor", "hdmi", "screen", "会議室", "プロジェクター", "モニター"]):
             return {
-                "question": f"What is the issue with the conference room equipment{loc_str}?",
+                "question": f"会議室の備品トラブルについて、具体的に何が発生していますか？{loc_str}",
                 "options": [
-                    "Projector is powered on, but displays a 'no signal' message",
-                    "Connecting the HDMI cable does not mirror the PC screen to the monitor",
-                    "No sound from speakers, or the microphone has loud static noise",
-                    "The booking system tablet outside the room is frozen or out of sync"
+                    "プロジェクターの電源は入るが、「信号なし」と表示され画面が映らない",
+                    "HDMIケーブルを接続しても、PCの画面がモニターにミラーリングされない",
+                    "スピーカーから音が出ない、またはマイクに酷い雑音が入る",
+                    "室外の予約用タブレット画面がフリーズしている、または予約状況が同期されていない"
                 ]
             }
             
-        # General / default fallback
+        # 一般的な不満用のフォールバック
         return {
-            "question": f"To help us resolve this issue{loc_str}, how often does this problem occur and what is the business impact?",
+            "question": f"不満の解決に向けて、この問題の具体的な発生頻度や業務への影響度はどの程度ですか？{loc_str}",
             "options": [
-                "It happens constantly and completely halts our work",
-                "It happens multiple times a day, severely lowering productivity",
-                "It happens occasionally, and we have a temporary workaround",
-                "It happens rarely, but it needs a permanent fix"
+                "常に発生しており、業務が完全に停止している",
+                "1日に何度も発生し、生産性が著しく低下している",
+                "時々発生するが、一時的な回避策で対応できている",
+                "滅多に発生しないが、根本的な解決を望んでいる"
             ]
         }
 
-    # 2. Real Bedrock Claude 3.5 Sonnet implementation
+    # 2. 本番用の Bedrock Claude 3.5 Sonnet 実装
     try:
-        location_desc = "None"
+        location_desc = "なし"
         if location_info:
             location_desc = (
-                f"Facility: {location_info.get('facility_name', '')}, "
-                f"Floor: {location_info.get('floor', '')}, "
-                f"Area: {location_info.get('area_name', '')}, "
-                f"Equipment: {location_info.get('equipment_name', '')}"
+                f"施設: {location_info.get('facility_name', '')}, "
+                f"階数: {location_info.get('floor', '')}, "
+                f"エリア: {location_info.get('area_name', '')}, "
+                f"対象設備: {location_info.get('equipment_name', '')}"
             )
             
         prompt = f"""You are an expert operations and facility assistant.
@@ -124,7 +124,7 @@ Respond ONLY with a valid JSON object in the following format, with no markdown 
             "temperature": 0.2
         })
 
-        logger.info("Invoking Bedrock model %s", config.BEDROCK_LLM_MODEL_ID)
+        logger.info("Bedrock モデル %s を呼び出し中", config.BEDROCK_LLM_MODEL_ID)
         response = client.invoke_model(
             modelId=config.BEDROCK_LLM_MODEL_ID,
             body=body
@@ -133,7 +133,7 @@ Respond ONLY with a valid JSON object in the following format, with no markdown 
         response_body = json.loads(response.get('body').read())
         content_text = response_body['content'][0]['text'].strip()
         
-        # Clean any accidental markdown block wrappers
+        # 不要なマークダウンのラッパーを除去
         if content_text.startswith("```"):
             lines = content_text.splitlines()
             if lines[0].startswith("```json") or lines[0].startswith("```"):
@@ -141,37 +141,36 @@ Respond ONLY with a valid JSON object in the following format, with no markdown 
                 
         return json.loads(content_text)
     except Exception as e:
-        logger.error("Error generating clarifying question via Bedrock: %s. Falling back to mock generator.", e)
-        # Fallback to mock on error
+        logger.error("Bedrock を通じた逆質問の生成エラー: %s。モック生成器にフォールバックします。", e)
+        # エラー発生時はモックにフォールバック
         config.MOCK_AI = True
         return generate_clarifying_question(raw_text, location_info)
 
 def generate_embedding(text: str) -> List[float]:
     """
-    Generate a 1536-dimensional embedding vector for the text.
-    If Bedrock is unavailable or Mock AI mode is enabled, it returns a deterministic mock vector.
+    テキストの1536次元の埋め込み（Embedding）ベクトルを生成します。
+    Bedrock が利用できない、またはモック AI モードが有効な場合、決定論的なモックベクトルを返します。
     """
     client = get_bedrock_client()
     
-    # 1. Mock vector generation
+    # 1. モックベクトルの生成
     if client is None:
-        # Generate a deterministic mock vector of dimension 1536 based on string hash
+        # 文字列ハッシュに基づいて、次元数 1536 の決定論的なモックベクトルを生成
         hash_val = abs(hash(text)) % 1000 / 1000.0
         mock_vector = [0.0] * 1536
         mock_vector[0] = hash_val
         mock_vector[1] = 1.0 - hash_val
-        # Add slight variations
+        # わずかなバリエーションを追加
         for i in range(2, 20):
             mock_vector[i] = (hash_val * i) % 1.0
-        # Normalize mock vector slightly just to be neat
         return mock_vector
         
-    # 2. Real Bedrock Titan Embeddings G1 implementation
+    # 2. 本番用の Bedrock Titan Embeddings G1 実装
     try:
         body = json.dumps({
             "inputText": text
         })
-        logger.info("Invoking Bedrock embedding model %s", config.BEDROCK_EMBED_MODEL_ID)
+        logger.info("Bedrock 埋め込みモデル %s を呼び出し中", config.BEDROCK_EMBED_MODEL_ID)
         response = client.invoke_model(
             modelId=config.BEDROCK_EMBED_MODEL_ID,
             body=body
@@ -179,8 +178,8 @@ def generate_embedding(text: str) -> List[float]:
         response_body = json.loads(response.get('body').read())
         return response_body['embedding']
     except Exception as e:
-        logger.error("Error generating embedding via Bedrock: %s. Returning mock vector.", e)
-        # Fallback to mock vector
+        logger.error("Bedrock を通じた埋め込み生成エラー: %s。モックベクトルを返します。", e)
+        # エラー発生時はモックベクトルにフォールバック
         hash_val = abs(hash(text)) % 1000 / 1000.0
         mock_vector = [0.0] * 1536
         mock_vector[0] = hash_val

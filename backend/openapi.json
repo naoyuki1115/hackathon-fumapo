@@ -1,0 +1,396 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Fumapo API",
+    "description": "Backend API for Fumapo - Complaint Andon Platform (Submission & Clarification)",
+    "version": "0.2.0"
+  },
+  "paths": {
+    "/api/locations/{location_id}": {
+      "get": {
+        "tags": [
+          "Locations"
+        ],
+        "summary": "Get Location Details",
+        "description": "Retrieve location details (facility, floor, area, equipment) by location ID.\nUsed to pre-fill the complaint form when a QR code is scanned or a location is selected from the map.",
+        "operationId": "get_location_details_api_locations__location_id__get",
+        "parameters": [
+          {
+            "name": "location_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Location Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/fuman/questions": {
+      "post": {
+        "tags": [
+          "Fuman Submissions"
+        ],
+        "summary": "Ask Clarifying Questions",
+        "description": "Analyze the raw complaint and generate a context-specific clarifying question \nand 4 potential choices to narrow down the issue.",
+        "operationId": "ask_clarifying_questions_api_fuman_questions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/fuman/submit": {
+      "post": {
+        "tags": [
+          "Fuman Submissions"
+        ],
+        "summary": "Submit Complaint",
+        "description": "Finalize and save the complaint submission, including raw text, \nlocation metadata, user answers to clarifying questions, and optional embedding.",
+        "operationId": "submit_complaint_api_fuman_submit_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FumanSubmitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FumanSubmitResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/": {
+      "get": {
+        "summary": "Read Root",
+        "description": "Welcome endpoint confirming service health and mock status.",
+        "operationId": "read_root__get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "summary": "Health Check",
+        "description": "Perform a quick service check verifying database availability.",
+        "operationId": "health_check_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "FumanSubmitRequest": {
+        "properties": {
+          "raw_text": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Raw Text",
+            "description": "One-line raw complaint text"
+          },
+          "location_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location Id",
+            "description": "Optional location ID"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id",
+            "description": "Optional user identifier (plain text, no foreign key)"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question",
+            "description": "The clarifying question that was asked"
+          },
+          "selected_option": {
+            "type": "string",
+            "title": "Selected Option",
+            "description": "The option/answer selected by the user"
+          },
+          "source_type": {
+            "type": "string",
+            "title": "Source Type",
+            "description": "Source type of the submission (e.g. FUMAPO, SOUIKUFUU)",
+            "default": "FUMAPO"
+          }
+        },
+        "type": "object",
+        "required": [
+          "raw_text",
+          "question",
+          "selected_option"
+        ],
+        "title": "FumanSubmitRequest"
+      },
+      "FumanSubmitResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "Status of the submission (e.g., success, error)"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "Unique ID of the saved submission"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "A friendly confirmation message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "id",
+          "message"
+        ],
+        "title": "FumanSubmitResponse"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "LocationResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "facility_name": {
+            "type": "string",
+            "title": "Facility Name"
+          },
+          "floor": {
+            "type": "string",
+            "title": "Floor"
+          },
+          "area_name": {
+            "type": "string",
+            "title": "Area Name"
+          },
+          "equipment_name": {
+            "type": "string",
+            "title": "Equipment Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "facility_name",
+          "floor",
+          "area_name",
+          "equipment_name"
+        ],
+        "title": "LocationResponse"
+      },
+      "QuestionRequest": {
+        "properties": {
+          "raw_text": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Raw Text",
+            "description": "One-line raw complaint text"
+          },
+          "location_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location Id",
+            "description": "Optional location ID associated with QR or map selection"
+          }
+        },
+        "type": "object",
+        "required": [
+          "raw_text"
+        ],
+        "title": "QuestionRequest"
+      },
+      "QuestionResponse": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "title": "Question",
+            "description": "Clarifying question generated by AI"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "minItems": 4,
+            "title": "Options",
+            "description": "Four dynamic options generated by AI"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question",
+          "options"
+        ],
+        "title": "QuestionResponse"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

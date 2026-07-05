@@ -8,7 +8,7 @@ from src import config
 from src.database import init_db, get_db_connection
 from src.routers import fuman, locations
 
-# Configure application-wide logger
+# アプリケーション全体のロガーを設定
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
@@ -18,43 +18,43 @@ logger = logging.getLogger("fumapo.main")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """
-    FastAPI lifespan events to manage startup and shutdown processes.
-    Initializes the database schema.
+    FastAPIのライフサイクルイベント。起動時および終了時の処理を管理します。
+    起動時にデータベーススキーマを初期化します。
     """
-    logger.info("Starting Fumapo API service...")
+    logger.info("Fumapo API サービスを起動中...")
     try:
         init_db()
     except Exception as e:
-        logger.critical("Critical error during database schema initialization: %s", e)
+        logger.critical("データベーススキーマの初期化中に致命的なエラーが発生しました: %s", e)
     
     yield
     
-    logger.info("Stopping Fumapo API service...")
+    logger.info("Fumapo API サービスを停止中...")
 
 app = FastAPI(
     title="Fumapo API",
     version="0.2.0",
-    description="Backend API for Fumapo - Complaint Andon Platform (Submission & Clarification)",
+    description="ふまぽバックエンド API - 不満投稿・逆質問フロー",
     lifespan=lifespan
 )
 
-# Enable CORS for smooth front-end developer local integration
+# フロントエンド開発時のローカル連携をスムーズにするためCORSを有効化
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Open to all origins for hackathon development
+    allow_origins=["*"],  # ハッカソン開発用としてすべてのオリジンを許可
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Register endpoints routers
+# エンドポイントルーターの登録
 app.include_router(locations.router)
 app.include_router(fuman.router)
 
 @app.get("/")
 def read_root():
     """
-    Welcome endpoint confirming service health and mock status.
+    サービスの稼働状態とモックモードの設定状況を確認するためのウェルカムエンドポイント。
     """
     return {
         "message": "Welcome to Fumapo API",
@@ -64,7 +64,7 @@ def read_root():
 @app.get("/health")
 def health_check():
     """
-    Perform a quick service check verifying database availability.
+    データベースへの接続確認を含む簡易的なヘルスチェックを実行します。
     """
     try:
         with get_db_connection() as conn:
@@ -77,8 +77,8 @@ def health_check():
             "mock_mode": config.MOCK_AI
         }
     except Exception as e:
-        logger.error("Health check failure: %s", e)
+        logger.error("ヘルスチェック失敗: %s", e)
         raise HTTPException(
             status_code=500,
-            detail=f"Database connection failure: {e}"
+            detail=f"データベース接続エラー: {e}"
         ) from e

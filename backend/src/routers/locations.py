@@ -8,8 +8,9 @@ router = APIRouter(prefix="/api/locations", tags=["Locations"])
 @router.get("/{location_id}", response_model=LocationResponse)
 def get_location_details(location_id: str):
     """
-    Retrieve location details (facility, floor, area, equipment) by location ID.
-    Used to pre-fill the complaint form when a QR code is scanned or a location is selected from the map.
+    ロケーションIDに基づいて、ロケーション詳細（施設名、階数、エリア、対象設備名）を取得します。
+    ユーザーが物理的なQRコードを読み取った際、または簡易マップから場所を選択した際に、
+    不満投稿用フォームに初期設定（プレフィル）するために使用されます。
     """
     try:
         with get_db_connection() as conn:
@@ -27,7 +28,7 @@ def get_location_details(location_id: str):
                 if not row:
                     raise HTTPException(
                         status_code=404, 
-                        detail=f"Location with ID '{location_id}' not found."
+                        detail=f"ロケーションID '{location_id}' は見つかりません。"
                     )
                 
                 return LocationResponse(
@@ -40,5 +41,5 @@ def get_location_details(location_id: str):
     except psycopg.Error as e:
         raise HTTPException(
             status_code=500,
-            detail=f"Database error while querying location: {e}"
+            detail=f"ロケーション取得のクエリ実行中にデータベースエラーが発生しました: {e}"
         )

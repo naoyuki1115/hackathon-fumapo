@@ -15,7 +15,7 @@ from src.services.ai import generate_clarifying_question, generate_embedding
 router = APIRouter(prefix="/api/fuman", tags=["Fuman Submissions"])
 
 def _fetch_location_info(location_id: Optional[str]) -> Optional[Dict]:
-    """Helper to fetch location info from DB for AI context."""
+    """AIプロンプトのコンテキスト用に、DBからロケーション情報を取得するヘルパー関数。"""
     if not location_id:
         return None
     try:
@@ -38,15 +38,15 @@ def _fetch_location_info(location_id: Optional[str]) -> Optional[Dict]:
                         "equipment_name": row[3]
                     }
     except Exception:
-        # Ignore DB exceptions for location helper, fall back to no location info for AI
+        # AIコンテキスト向けのロケーション取得処理におけるDB例外は無視し、ロケーション情報なしで続行します。
         pass
     return None
 
 @router.post("/questions", response_model=QuestionResponse)
 def ask_clarifying_questions(req: QuestionRequest):
     """
-    Analyze the raw complaint and generate a context-specific clarifying question 
-    and 4 potential choices to narrow down the issue.
+    入力された不満の生テキストを分析し、文脈に応じた逆質問（深掘り質問）と
+    絞り込みのための4つの選択肢を動的に生成します。
     """
     location_info = _fetch_location_info(req.location_id)
     try:
@@ -58,14 +58,14 @@ def ask_clarifying_questions(req: QuestionRequest):
     except Exception as e:
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to generate clarifying questions: {e}"
+            detail=f"逆質問の生成に失敗しました: {e}"
         )
 
 @router.post("/submit", response_model=FumanSubmitResponse)
 def submit_complaint(req: FumanSubmitRequest):
     """
-    Finalize and save the complaint submission, including raw text, 
-    location metadata, user answers to clarifying questions, and optional embedding.
+    不満投稿の最終登録を行い、生テキスト、ロケーション情報、逆質問への回答、
+    および生成されたベクトル埋め込みをデータベースに保存します。
     """
     submission_id = str(uuid.uuid4())
     symptoms_json = json.dumps({
@@ -73,15 +73,15 @@ def submit_complaint(req: FumanSubmitRequest):
         "answer": req.selected_option
     })
     
-    # Generate embedding vector (handles mock vs real Titan G1 automatically)
+    # 埋め込みベクトルの生成（モックモードと実際のTitan G1モデルを自動判定）
     embedding_vector = generate_embedding(req.raw_text)
-    # Format vector as string for PostgreSQL pgvector insertion (e.g. '[0.1,0.2,...]')
+    # PostgreSQL の pgvector 挿入用フォーマット（例: '[0.1,0.2,...]'）に変換
     vector_str = f"[{','.join(map(str, embedding_vector))}]"
     
     try:
         with get_db_connection() as conn:
             with conn.cursor() as cur:
-                # Check if the DB has vector extension. If not, we insert NULL for vector
+                # データベースに vector 型拡張が存在するか確認。存在しない場合は vector に NULL を挿入します。
                 has_vector = True
                 try:
                     cur.execute("SELECT 'vector'::regtype;")
@@ -131,10 +131,10 @@ def submit_complaint(req: FumanSubmitRequest):
         return FumanSubmitResponse(
             status="success",
             id=submission_id,
-            message="Complaint registered and saved successfully."
+            message="不満の登録および保存が正常に完了しました。"
         )
     except psycopg.Error as e:
         raise HTTPException(
             status_code=500,
-            detail=f"Database error while saving submission: {e}"
+            detail=f"登録データの保存中にデータベースエラーが発生しました: {e}"
         )
