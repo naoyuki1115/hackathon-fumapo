@@ -197,3 +197,136 @@ def generate_embedding(text: str) -> List[float]:
         mock_vector = [0.0] * 1536
         mock_vector[0] = hash_val
         return mock_vector
+
+def generate_gold_issue(complaints: List[str], location_desc: str) -> Dict:
+    """
+    複数の類似不満データから、共通課題のタイトル、要約、トヨタ式5Whysなぜなぜ分析、推奨アクションを生成します。
+    """
+    client = get_bedrock_client()
+    
+    # 1. モック応答の生成 (Bedrock が使えない、またはモック AI モードの場合)
+    if client is None:
+        logger.info("モック AI モードで共通課題のラベリングを行います。")
+        # 最も多く現れるキーワードに基づいてテーマを推測する簡易ロジック
+        text_pool = " ".join(complaints).lower()
+        
+        if any(kw in text_pool for kw in ["copy", "print", "コピー", "プリンタ", "印刷", "複合機"]):
+            title = f"{location_desc}における印刷・コピー複合機の頻繁な動作不良と管理体制の不備"
+            summary = "複合機での紙詰まりやトナー切れ、接続エラーにより、印刷業務が中断する不満が多発している。"
+            why = {
+                "why1": "複合機が頻繁に印刷不可になる（紙詰まり、トナー切れ等）",
+                "why2": "利用者が多く、メンテナンス（用紙やトナーの補充、簡易清掃）が追いついていない",
+                "why3": "日常の管理ルールが決まっておらず、気付いた人が個別に対処しているのみである",
+                "why4": "管理責任部門である総務による定期チェックやメンテナンス頻度が低い",
+                "why5": "機器の使用状況や消耗品残量が可視化されておらず、予防的な管理プロセスが欠如している"
+            }
+            actions = [
+                "用紙やトナーの予備保管場所に『補充完了/残りわずか』の連絡用QRコードを設置する",
+                "総務部門による機器メンテナンス周期を週1回から週3回に増加する",
+                "自動アラート通知機能を持つスマート複合機へのリプレイスを検討する"
+            ]
+        elif any(kw in text_pool for kw in ["air", "ac", "hvac", "エアコン", "空調", "暑い", "寒い"]):
+            title = f"{location_desc}における空調・温度制御の不十分さと調整プロセスの課題"
+            summary = "部屋の温度が不適切（暑すぎる、または寒すぎる）、あるいは空調の効きが悪く、業務環境が損なわれている。"
+            why = {
+                "why1": "室内の温度が設定温度通りにならず、快適な環境が維持できない",
+                "why2": "空調設備のフィルターの目詰まりや老朽化で送風能力が低下している",
+                "why3": "フィルター清掃や定期点検が長期間実施されていない",
+                "why4": "空調管理のガイドラインや点検スケジュールが明確に決まっていない",
+                "why5": "各オフィスの環境快適性をモニタリングし、計画的に保全を行うための運用体制が確立されていない"
+            }
+            actions = [
+                "空調機器のフィルター清掃および専門業者による点検を一括手配する",
+                "室内に温度・湿度センサーを設置し、ダッシュボード上で環境を可視化する",
+                "エリアごとの温度調節ポリシー（夏26度、冬20度など）を策定し周知する"
+            ]
+        else:
+            title = f"{location_desc}における共用設備・業務プロセスの利便性低下"
+            summary = "設備の不調や手順の煩雑さにより、現場の業務効率が低下する問題が繰り返し発生している。"
+            why = {
+                "why1": "対象の共用設備やプロセスの使い勝手が悪く、エラーが発生しやすい",
+                "why2": "使用方法のマニュアルが整備されていないか、設備が老朽化している",
+                "why3": "利用実態やトラブル頻度が管理者にフィードバックされる仕組みがない",
+                "why4": "現場のトラブル報告が散発的で、抜本的な対策投資の優先順位が判断できない",
+                "why5": "現場のやりづらさを継続的に収集し、設備の改善や標準化を行う仕組みが社内に存在しない"
+            }
+            actions = [
+                "対象設備・プロセスに関する簡易的な利用手順書を作成し、見やすい場所に掲示する",
+                "問題が発生した際にワンタップで報告できる連絡用窓口（Slackチャンネル等）を開設する",
+                "老朽化機器の利用状況を調査し、次回予算編成時に機材更新を申請する"
+            ]
+            
+        return {
+            "title": title,
+            "symptoms_summary": summary,
+            "root_cause_analysis": why,
+            "suggested_actions": actions
+        }
+
+    # 2. Bedrock Claude 3.5 Sonnet による本格生成
+    try:
+        complaints_list_str = "\n".join(f"- {c}" for c in complaints)
+        prompt = f"""You are an expert operations analyzer.
+We have a cluster of complaints related to a physical location/equipment.
+Location context: {location_desc}
+
+Complaints in this cluster:
+{complaints_list_str}
+
+Please analyze these complaints and synthesize a single "Common Issue" (Gold layer).
+Generate:
+1. A concise, clear title in Japanese for this common issue.
+2. A brief summary of the symptoms in Japanese.
+3. A Toyota "5 Whys" root cause analysis in Japanese. Step-by-step logic from why1 to why5.
+4. Exactly 3 suggested actions to solve this issue systemically in Japanese.
+
+Respond ONLY with a valid JSON object in the following format, with no markdown wrappers (like ```json), no explanations, and no leading/trailing text:
+{{
+  "title": "Title of the common issue",
+  "symptoms_summary": "Summary of symptoms",
+  "root_cause_analysis": {{
+    "why1": "Why did this happen? (Immediate cause)",
+    "why2": "Why? (Step 2)",
+    "why3": "Why? (Step 3)",
+    "why4": "Why? (Step 4)",
+    "why5": "Why? (Root cause)"
+  }},
+  "suggested_actions": [
+    "Suggested action 1",
+    "Suggested action 2",
+    "Suggested action 3"
+  ]
+}}"""
+
+        body = json.dumps({
+            "anthropic_version": "bedrock-2023-05-31",
+            "max_tokens": 1500,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": prompt
+                }
+            ],
+            "temperature": 0.3
+        })
+
+        logger.info("Bedrock モデル %s を呼び出して共通課題のラベリングを行います", config.BEDROCK_LLM_MODEL_ID)
+        response = client.invoke_model(
+            modelId=config.BEDROCK_LLM_MODEL_ID,
+            body=body
+        )
+        
+        response_body = json.loads(response.get('body').read())
+        content_text = response_body['content'][0]['text'].strip()
+        
+        # 不要なマークダウンのラッパーを除去
+        if content_text.startswith("```"):
+            lines = content_text.splitlines()
+            if lines[0].startswith("```json") or lines[0].startswith("```"):
+                content_text = "\n".join(lines[1:-1])
+                
+        return json.loads(content_text)
+    except Exception as e:
+        logger.error("Bedrock を通じた共通課題生成エラー: %s。モックにフォールバックします。", e)
+        config.MOCK_AI = True
+        return generate_gold_issue(complaints, location_desc)
