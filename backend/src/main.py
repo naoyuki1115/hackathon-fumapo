@@ -6,7 +6,7 @@ import psycopg
 
 from src import config
 from src.database import init_db, get_db_connection
-from src.routers import fuman, locations
+from src.routers import fuman, locations, dashboard
 
 # アプリケーション全体のロガーを設定
 logging.basicConfig(
@@ -50,6 +50,7 @@ app.add_middleware(
 # エンドポイントルーターの登録
 app.include_router(locations.router)
 app.include_router(fuman.router)
+app.include_router(dashboard.router)
 
 @app.get("/")
 def read_root():
