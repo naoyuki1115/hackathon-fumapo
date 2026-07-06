@@ -7,21 +7,9 @@ CREATE TABLE IF NOT EXISTS locations (
     facility_name TEXT NOT NULL,
     floor TEXT NOT NULL,
     area_name TEXT NOT NULL,
-    equipment_name TEXT NOT NULL
-);
-
--- Fuman submissions table
-CREATE TABLE IF NOT EXISTS fuman_submissions (
-    id TEXT PRIMARY KEY,
-    user_id TEXT,
-    location_id TEXT REFERENCES locations(id),
-    source_type TEXT NOT NULL, -- FUMAPO or SOUIKUFUU
-    raw_text TEXT NOT NULL,
-    symptoms JSONB NOT NULL, -- Answers to clarifying questions (5W1H)
-    vector vector(1536), -- Nullable vector for future pgvector embeddings
-    cluster_status TEXT NOT NULL, -- PENDING, ISOLATED, CLUSTERED
-    business_category TEXT,
-    submitted_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    equipment_name TEXT NOT NULL,
+    latitude NUMERIC,
+    longitude NUMERIC
 );
 
 -- Common issues (Gold layer) table
@@ -38,6 +26,21 @@ CREATE TABLE IF NOT EXISTS common_issues (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Fuman submissions table
+CREATE TABLE IF NOT EXISTS fuman_submissions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT,
+    location_id TEXT REFERENCES locations(id),
+    common_issue_id TEXT REFERENCES common_issues(id) ON DELETE SET NULL,
+    source_type TEXT NOT NULL, -- FUMAPO or SOUIKUFUU
+    raw_text TEXT NOT NULL,
+    symptoms JSONB NOT NULL, -- Answers to clarifying questions (5W1H)
+    vector vector(1536), -- Nullable vector for future pgvector embeddings
+    cluster_status TEXT NOT NULL, -- PENDING, ISOLATED, CLUSTERED
+    business_category TEXT,
+    submitted_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Resolution ideas table
 CREATE TABLE IF NOT EXISTS resolution_ideas (
     id TEXT PRIMARY KEY,
@@ -51,10 +54,10 @@ CREATE TABLE IF NOT EXISTS resolution_ideas (
 );
 
 -- Seed standard locations for testing
-INSERT INTO locations (id, facility_name, floor, area_name, equipment_name) VALUES
-('LOC-001', 'HQ Main Office', '4F', 'Workplace Area A', 'Main Copier/Scanner'),
-('LOC-002', 'HQ Main Office', '2F', 'Conference Room Alpha', 'Projector System'),
-('LOC-003', 'Osaka Branch Office', '1F', 'Cafeteria Lounge', 'Vending Machine C'),
-('LOC-004', 'Yokohama Factory', '3F', 'Inspection Line 2', 'HVAC Control Panel B'),
-('LOC-005', 'HQ Main Office', 'B1F', 'Parking Lot', 'EV Charger Station 1')
+INSERT INTO locations (id, facility_name, floor, area_name, equipment_name, latitude, longitude) VALUES
+('LOC-001', 'HQ Main Office', '4F', 'Workplace Area A', 'Main Copier/Scanner', 35.6812, 139.7671),
+('LOC-002', 'HQ Main Office', '2F', 'Conference Room Alpha', 'Projector System', 35.6812, 139.7671),
+('LOC-003', 'Osaka Branch Office', '1F', 'Cafeteria Lounge', 'Vending Machine C', 34.7024, 135.4959),
+('LOC-004', 'Yokohama Factory', '3F', 'Inspection Line 2', 'HVAC Control Panel B', 35.4658, 139.6223),
+('LOC-005', 'HQ Main Office', 'B1F', 'Parking Lot', 'EV Charger Station 1', 35.6812, 139.7671)
 ON CONFLICT (id) DO NOTHING;
