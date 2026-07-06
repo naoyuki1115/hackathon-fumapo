@@ -120,6 +120,7 @@ def test_submit_complaint_success(mock_get_db):
     
     # DBに vector カラムタイプが存在する状態をモック
     mock_cur.execute.return_value = None
+    mock_cur.fetchall.return_value = []  # 類似投稿なし
     
     payload = {
         "raw_text": "コピー機で印刷ができない",
@@ -174,6 +175,7 @@ def test_submit_complaint_no_clarification(mock_get_db):
     mock_conn.cursor.return_value.__enter__.return_value = mock_cur
     mock_get_db.return_value.__enter__.return_value = mock_conn
     mock_cur.execute.return_value = None
+    mock_cur.fetchall.return_value = []  # 類似投稿なし
     
     payload = {
         "raw_text": "エアコンの冷えが悪い気がする",
@@ -190,3 +192,132 @@ def test_submit_complaint_no_clarification(mock_get_db):
     assert "id" in data
     assert "正常に完了しました" in data["message"]
     assert mock_cur.execute.called
+
+# --- Dashboard & Analytics API Tests ---
+
+@patch("src.routers.dashboard.get_db_connection")
+def test_get_common_issues(mock_get_db):
+    """
+    共通課題一覧の取得APIをテストします。
+    """
+    mock_conn = MagicMock()
+    mock_cur = MagicMock()
+    mock_conn.cursor.return_value.__enter__.return_value = mock_cur
+    mock_get_db.return_value.__enter__.return_value = mock_conn
+    
+    # モックデータ：(id, title, priority_score, symptoms_summary, root_cause_analysis, suggested_actions, status, leader_user_id, leader_name, updated_at)
+    import datetime
+    mock_cur.fetchall.return_value = [
+        (
+            "issue-1", "複合機の頻繁な紙詰まり", 5, "4F複合機で紙が詰まり印刷が停止する", 
+            {"why1": "ローラー老朽化"}, ["ローラーの清掃"], "OPEN", None, None, 
+            datetime.datetime.now()
+        )
+    ]
+    
+    response = client.get("/api/dashboard/issues")
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 1
+    assert data[0]["id"] == "issue-1"
+    assert data[0]["title"] == "複合機の頻繁な紙詰まり"
+
+@patch("src.routers.dashboard.get_db_connection")
+def test_get_common_issue_detail(mock_get_db):
+    """
+    共通課題詳細の取得APIをテストします。
+    """
+    mock_conn = MagicMock()
+    mock_cur = MagicMock()
+    mock_conn.cursor.return_value.__enter__.return_value = mock_cur
+    mock_get_db.return_value.__enter__.return_value = mock_conn
+    
+    import datetime
+    # 1. 共通課題サマリー
+    mock_cur.fetchone.return_value = (
+        "issue-1", "複合機の頻繁な紙詰まり", 5, "4F複合機で紙が詰まる", 
+        {"why1": "ローラーの汚れ"}, ["ローラー清掃"], "OPEN", None, None, 
+        datetime.datetime.now()
+    )
+    
+    # 2. 紐づく不満リスト, 3. 解決アイデアリスト
+    # fetchall() が複数回呼ばれるため、side_effect を使って異なる結果を返す
+    mock_cur.fetchall.side_effect = [
+        # 不満リスト
+        [
+            ("fuman-1", "worker-1", "LOC-001", "FUMAPO", "コピー機で紙が詰まった", 
+             {"question": "状態は？", "answer": "紙詰まり"}, "CLUSTERED", "コピー業務", 
+             datetime.datetime.now(), "本社", "4F", "ワークスペース", "複合機", None, None)
+        ],
+        # アイデアリスト
+        [
+            ("idea-1", "issue-1", "清掃キットの常備", "総務部", None, None, "PROPOSED", datetime.datetime.now())
+        ]
+    ]
+    
+    response = client.get("/api/dashboard/issues/issue-1")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["id"] == "issue-1"
+    assert len(data["fuman_submissions"]) == 1
+    assert len(data["ideas"]) == 1
+    assert data["ideas"][0]["idea_text"] == "清掃キットの常備"
+
+@patch("src.routers.dashboard.get_db_connection")
+def test_propose_resolution_idea(mock_get_db):
+    """
+    解決アイデア提案の登録APIをテストします。
+    """
+    mock_conn = MagicMock()
+    mock_cur = MagicMock()
+    mock_conn.cursor.return_value.__enter__.return_value = mock_cur
+    mock_get_db.return_value.__enter__.return_value = mock_conn
+    
+    # 共通課題の存在確認でレコードが見つかるように設定
+    mock_cur.fetchone.side_effect = [
+        ("issue-1",), # 存在確認
+        ("idea-1", "issue-1", "自動補充システムの導入", "開発部", None, None, "PROPOSED", datetime.datetime.now()) # INSERT結果
+    ]
+    
+    payload = {
+        "idea_text": "自動補充システムの導入",
+        "proposer_name": "開発部"
+    }
+    
+    response = client.post("/api/dashboard/issues/issue-1/ideas", json=payload)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["idea_text"] == "自動補充システムの導入"
+    assert data["status"] == "PROPOSED"
+
+@patch("src.routers.dashboard.get_db_connection")
+def test_get_map_points(mock_get_db):
+    """
+    地図用集約データの取得APIをテストします。
+    """
+    mock_conn = MagicMock()
+    mock_cur = MagicMock()
+    mock_conn.cursor.return_value.__enter__.return_value = mock_cur
+    mock_get_db.return_value.__enter__.return_value = mock_conn
+    
+    # ロケーションごとの集計
+    mock_cur.fetchall.side_effect = [
+        # ロケーション集計結果
+        [
+            ("LOC-001", "HQ Main Office", "4F", "Workplace Area A", "Main Copier/Scanner", 35.6812, 139.7671, 1, 2)
+        ],
+        # そのロケーションに紐づく共通課題リスト
+        [
+            ("issue-1", "複合機の頻繁な紙詰まり", "OPEN")
+        ]
+    ]
+    
+    response = client.get("/api/dashboard/map-points")
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 1
+    assert data[0]["location_id"] == "LOC-001"
+    assert data[0]["issue_count"] == 1
+    assert data[0]["complaint_count"] == 2
+    assert len(data[0]["issues"]) == 1
+    assert data[0]["issues"][0]["title"] == "複合機の頻繁な紙詰まり"
