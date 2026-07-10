@@ -26,17 +26,19 @@ CREATE TABLE IF NOT EXISTS common_issues (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- Fuman submissions table
-CREATE TABLE IF NOT EXISTS fuman_submissions (
+-- Complains table (renamed from fuman_submissions)
+CREATE TABLE IF NOT EXISTS complains (
     id TEXT PRIMARY KEY,
-    user_id TEXT,
+    user_name TEXT, -- user_name (nullable, renamed from user_id to fit api request spec)
     location_id TEXT REFERENCES locations(id),
     common_issue_id TEXT REFERENCES common_issues(id) ON DELETE SET NULL,
     source_type TEXT NOT NULL, -- FUMAPO or SOUIKUFUU
-    raw_text TEXT NOT NULL,
+    complain_text TEXT NOT NULL, -- renamed from raw_text
     symptoms JSONB NOT NULL, -- Answers to clarifying questions (5W1H)
     vector vector(1536), -- Nullable vector for future pgvector embeddings
-    cluster_status TEXT NOT NULL, -- PENDING, ISOLATED, CLUSTERED
+    status TEXT NOT NULL, -- status (enum: PENDING, CLUSTERED, ISOLATED)
+    cluster_status TEXT NOT NULL, -- cluster_status (enum: PENDING, CLUSTERED, ISOLATED)
+    points INTEGER NOT NULL DEFAULT 10, -- points for gamification
     business_category TEXT,
     submitted_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
