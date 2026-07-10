@@ -1,20 +1,20 @@
 import uuid
 import json
 import logging
-from typing import Dict, Optional
+from typing import Dict, Optional, List
 from fastapi import APIRouter, HTTPException, BackgroundTasks
 import psycopg
 from src.database import get_db_connection
 from src.schemas import (
-    QuestionRequest, 
-    QuestionResponse, 
-    FumanSubmitRequest, 
-    FumanSubmitResponse
+    DeepDiveQuestionRequest,
+    DeepDiveQuestionResponse,
+    CreateComplainRequest,
+    ComplainResponse
 )
 from src.services.ai import generate_clarifying_question, generate_embedding
 
-logger = logging.getLogger("fumapo.routers.fuman")
-router = APIRouter(prefix="/api/fuman", tags=["Fuman Submissions"])
+logger = logging.getLogger("fumapo.routers.complain")
+router = APIRouter(prefix="/api/v1", tags=["Complains"])
 
 def _fetch_location_info(location_id: Optional[str]) -> Optional[Dict]:
     """AIプロンプトのコンテキスト用に、DBからロケーション情報を取得するヘルパー関数。"""
@@ -44,20 +44,39 @@ def _fetch_location_info(location_id: Optional[str]) -> Optional[Dict]:
         pass
     return None
 
-@router.post("/questions", response_model=QuestionResponse)
-def ask_clarifying_questions(req: QuestionRequest):
+@router.post("/deepdive-questions", response_model=DeepDiveQuestionResponse)
+def ask_clarifying_questions(req: DeepDiveQuestionRequest):
     """
     入力された不満の生テキストを分析し、文脈に応じた逆質問（深掘り質問）と
     絞り込みのための4つの選択肢を動的に生成します。
     """
     location_info = _fetch_location_info(req.location_id)
     try:
-        ai_response = generate_clarifying_question(req.raw_text, location_info)
-        return QuestionResponse(
-            question=ai_response["question"],
-            options=ai_response["options"]
+        # location_nameがリクエストにある場合は補完
+        loc_info_dict = location_info or {}
+        if req.location_name and not loc_info_dict:
+            loc_info_dict["facility_name"] = req.location_name
+            loc_info_dict["floor"] = ""
+            loc_info_dict["area_name"] = ""
+            loc_info_dict["equipment_name"] = ""
+
+        ai_response = generate_clarifying_question(req.complain_text, loc_info_dict or None)
+        
+        # OpenAPI required 制約のため、None や空文字のバリデーションを調整
+        question_val = ai_response.get("question") or ""
+        choices_val = ai_response.get("options") or []
+        
+        loc_name_val = req.location_name or (
+            f"{location_info['facility_name']} {location_info['floor']}" if location_info else None
+        )
+
+        return DeepDiveQuestionResponse(
+            question=question_val,
+            choices=choices_val,
+            location_name=loc_name_val
         )
     except Exception as e:
+        logger.error(f"逆質問の生成に失敗しました: {e}")
         raise HTTPException(
             status_code=500,
             detail=f"逆質問の生成に失敗しました: {e}"
@@ -74,10 +93,10 @@ def update_common_issue_task(issue_id: str):
                 # 1. 紐づくすべての不満テキストとロケーション情報を取得
                 cur.execute(
                     """
-                    SELECT f.raw_text, l.facility_name, l.floor, l.equipment_name
-                    FROM fuman_submissions f
-                    LEFT JOIN locations l ON f.location_id = l.id
-                    WHERE f.common_issue_id = %s;
+                    SELECT c.complain_text, l.facility_name, l.floor, l.equipment_name
+                    FROM complains c
+                    LEFT JOIN locations l ON c.location_id = l.id
+                    WHERE c.common_issue_id = %s;
                     """,
                     (issue_id,)
                 )
@@ -126,21 +145,17 @@ def update_common_issue_task(issue_id: str):
     except Exception as e:
         logger.error(f"非同期共通課題解析タスクでエラーが発生しました (issue_id={issue_id}): {e}")
 
-@router.post("/submit", response_model=FumanSubmitResponse)
-def submit_complaint(req: FumanSubmitRequest, background_tasks: BackgroundTasks):
+@router.post("/complains", response_model=ComplainResponse, status_code=201)
+def submit_complaint(req: CreateComplainRequest, background_tasks: BackgroundTasks):
     """
-    不満投稿の最終登録を行い、生テキスト、ロケーション情報、逆質問への回答、
-    および生成されたベクトル埋め込みをデータベースに保存します。
+    不満投稿の最終登録を行い、生テキスト、ロケーション情報、および生成されたベクトル埋め込みをデータベースに保存します。
     また、リアルタイムに類似不満を検索し、共通課題（Gold層）へのクラスタリングを行います。
     """
     submission_id = str(uuid.uuid4())
-    symptoms_json = json.dumps({
-        "question": req.question,
-        "answer": req.selected_option
-    })
+    symptoms_json = json.dumps({})
     
     # 埋め込みベクトルの生成（モックモードと実際のTitan G1モデルを自動判定）
-    embedding_vector = generate_embedding(req.raw_text)
+    embedding_vector = generate_embedding(req.complain_text)
     # PostgreSQL の pgvector 挿入用フォーマット（例: '[0.1,0.2,...]'）に変換
     vector_str = f"[{','.join(map(str, embedding_vector))}]"
     
@@ -160,7 +175,7 @@ def submit_complaint(req: FumanSubmitRequest, background_tasks: BackgroundTasks)
                 if has_vector:
                     cur.execute(
                         """
-                        SELECT id, common_issue_id, cluster_status FROM fuman_submissions
+                        SELECT id, common_issue_id, cluster_status FROM complains
                         WHERE vector IS NOT NULL 
                           AND (1 - (vector <=> %s::vector)) >= 0.70
                         ORDER BY vector <=> %s::vector LIMIT 5;
@@ -180,7 +195,7 @@ def submit_complaint(req: FumanSubmitRequest, background_tasks: BackgroundTasks)
                     if req.location_id:
                         cur.execute(
                             """
-                            SELECT id, common_issue_id, cluster_status FROM fuman_submissions
+                            SELECT id, common_issue_id, cluster_status FROM complains
                             WHERE location_id = %s LIMIT 3;
                             """,
                             (req.location_id,)
@@ -234,7 +249,7 @@ def submit_complaint(req: FumanSubmitRequest, background_tasks: BackgroundTasks)
                         isolated_ids = [issue["id"] for issue in similar_issues]
                         cur.execute(
                             """
-                            UPDATE fuman_submissions
+                            UPDATE complains
                             SET common_issue_id = %s, cluster_status = 'CLUSTERED'
                             WHERE id = ANY(%s);
                             """,
@@ -242,43 +257,50 @@ def submit_complaint(req: FumanSubmitRequest, background_tasks: BackgroundTasks)
                         )
                 
                 # 3. 今回の不満のインサート
+                points_awarded = 10
+                status_val = cluster_status
+
                 if has_vector:
                     cur.execute(
                         """
-                        INSERT INTO fuman_submissions (
-                            id, user_id, location_id, common_issue_id, source_type, raw_text, 
-                            symptoms, vector, cluster_status
-                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s::vector, %s);
+                        INSERT INTO complains (
+                            id, user_name, location_id, common_issue_id, source_type, complain_text, 
+                            symptoms, vector, status, cluster_status, points
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s::vector, %s, %s, %s);
                         """,
                         (
                             submission_id,
-                            req.user_id,
+                            req.user_name,
                             req.location_id,
                             target_issue_id,
-                            req.source_type,
-                            req.raw_text,
+                            "FUMAPO", # デフォルトソースタイプ
+                            req.complain_text,
                             symptoms_json,
                             vector_str,
-                            cluster_status
+                            status_val,
+                            cluster_status,
+                            points_awarded
                         )
                     )
                 else:
                     cur.execute(
                         """
-                        INSERT INTO fuman_submissions (
-                            id, user_id, location_id, common_issue_id, source_type, raw_text, 
-                            symptoms, cluster_status
-                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s);
+                        INSERT INTO complains (
+                            id, user_name, location_id, common_issue_id, source_type, complain_text, 
+                            symptoms, status, cluster_status, points
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s);
                         """,
                         (
                             submission_id,
-                            req.user_id,
+                            req.user_name,
                             req.location_id,
                             target_issue_id,
-                            req.source_type,
-                            req.raw_text,
+                            "FUMAPO",
+                            req.complain_text,
                             symptoms_json,
-                            cluster_status
+                            status_val,
+                            cluster_status,
+                            points_awarded
                         )
                     )
                 conn.commit()
@@ -286,14 +308,138 @@ def submit_complaint(req: FumanSubmitRequest, background_tasks: BackgroundTasks)
                 # 4. 非同期解析タスクのキック
                 if target_issue_id:
                     background_tasks.add_task(update_common_issue_task, target_issue_id)
-                
-        return FumanSubmitResponse(
-            status="success",
+
+        # レスポンスの構築
+        location_info = _fetch_location_info(req.location_id)
+        loc_name = req.location_name or (
+            f"{location_info['facility_name']} {location_info['floor']}" if location_info else None
+        )
+        
+        issue_title = None
+        if target_issue_id:
+            try:
+                with get_db_connection() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute("SELECT title FROM common_issues WHERE id = %s;", (target_issue_id,))
+                        row = cur.fetchone()
+                        if row:
+                            issue_title = row[0]
+            except Exception:
+                pass
+
+        return ComplainResponse(
             id=submission_id,
-            message="不満の登録および保存が正常に完了しました。"
+            complain_text=req.complain_text,
+            location_id=req.location_id,
+            location_name=loc_name,
+            user_name=req.user_name,
+            status=status_val,
+            submitted_at=psycopg.types.datetime.datetime.now(),
+            points=points_awarded,
+            cluster_status=cluster_status,
+            issue_id=target_issue_id,
+            issue_title=issue_title
         )
     except psycopg.Error as e:
+        logger.error(f"登録データの保存中にデータベースエラーが発生しました: {e}")
         raise HTTPException(
             status_code=500,
             detail=f"登録データの保存中にデータベースエラーが発生しました: {e}"
+        )
+
+@router.get("/complains", response_model=List[ComplainResponse])
+def list_complaints():
+    """
+    登録されているすべての不満投稿の一覧を取得します。
+    """
+    try:
+        with get_db_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT c.id, c.complain_text, c.location_id, c.user_name, 
+                           c.status, c.cluster_status, c.points, c.submitted_at,
+                           c.common_issue_id, i.title,
+                           l.facility_name, l.floor
+                    FROM complains c
+                    LEFT JOIN common_issues i ON c.common_issue_id = i.id
+                    LEFT JOIN locations l ON c.location_id = l.id
+                    ORDER BY c.submitted_at DESC;
+                    """
+                )
+                rows = cur.fetchall()
+                complaints = []
+                for r in rows:
+                    loc_name = f"{r[10]} {r[11]}" if r[10] else None
+                    complaints.append(
+                        ComplainResponse(
+                            id=r[0],
+                            complain_text=r[1],
+                            location_id=r[2],
+                            location_name=loc_name,
+                            user_name=r[3],
+                            status=r[4],
+                            cluster_status=r[5],
+                            points=r[6],
+                            submitted_at=r[7],
+                            issue_id=r[8],
+                            issue_title=r[9]
+                        )
+                    )
+                return complaints
+    except Exception as e:
+        logger.error(f"不満一覧の取得中にエラーが発生しました: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"不満一覧の取得中にエラーが発生しました: {e}"
+        )
+
+@router.get("/complains/{complain_id}", response_model=ComplainResponse)
+def get_complaint(complain_id: str):
+    """
+    指定された不満投稿の詳細情報を取得します。
+    """
+    try:
+        with get_db_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT c.id, c.complain_text, c.location_id, c.user_name, 
+                           c.status, c.cluster_status, c.points, c.submitted_at,
+                           c.common_issue_id, i.title,
+                           l.facility_name, l.floor
+                    FROM complains c
+                    LEFT JOIN common_issues i ON c.common_issue_id = i.id
+                    LEFT JOIN locations l ON c.location_id = l.id
+                    WHERE c.id = %s;
+                    """,
+                    (complain_id,)
+                )
+                r = cur.fetchone()
+                if not r:
+                    raise HTTPException(
+                        status_code=404,
+                        detail=f"不満 ID '{complain_id}' は見つかりません。"
+                    )
+                loc_name = f"{r[10]} {r[11]}" if r[10] else None
+                return ComplainResponse(
+                    id=r[0],
+                    complain_text=r[1],
+                    location_id=r[2],
+                    location_name=loc_name,
+                    user_name=r[3],
+                    status=r[4],
+                    cluster_status=r[5],
+                    points=r[6],
+                    submitted_at=r[7],
+                    issue_id=r[8],
+                    issue_title=r[9]
+                )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"不満詳細の取得中にエラーが発生しました: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"不満詳細の取得中にエラーが発生しました: {e}"
         )

@@ -1,21 +1,24 @@
 import uuid
 import json
-from typing import List, Optional
+import logging
+from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, HTTPException
 import psycopg
 from src.database import get_db_connection
 from src.schemas import (
-    CommonIssueResponse,
-    FumanDetailResponse,
+    IssueResponse,
+    IssueDetailResponse,
+    ComplainResponse,
     ResolutionIdeaResponse,
     IdeaCreateRequest,
     AssignLeaderRequest,
     MapPointResponse
 )
 
-router = APIRouter(prefix="/api/dashboard", tags=["Dashboard & Analytics"])
+logger = logging.getLogger("fumapo.routers.issues")
+router = APIRouter(prefix="/api/v1", tags=["Issues & Analytics"])
 
-@router.get("/issues", response_model=List[CommonIssueResponse])
+@router.get("/issues", response_model=List[IssueResponse])
 def get_common_issues(status: Optional[str] = None):
     """
     共通課題の一覧を取得します。優先度スコアの高い順、および最終更新日時の新しい順でソートします。
@@ -23,18 +26,26 @@ def get_common_issues(status: Optional[str] = None):
     try:
         with get_db_connection() as conn:
             with conn.cursor() as cur:
+                # 共通課題とロケーションの代表、不満件数、創意工夫件数を取得するクエリ
                 query = """
-                    SELECT id, title, priority_score, symptoms_summary, 
-                           root_cause_analysis, suggested_actions, status, 
-                           leader_user_id, leader_name, updated_at
-                    FROM common_issues
+                    SELECT c.id, c.title, c.priority_score, c.status, c.leader_name, c.updated_at,
+                           (SELECT CONCAT(l.facility_name, ' ', l.floor, ' (', l.equipment_name, ')') 
+                            FROM complains comp
+                            LEFT JOIN locations l ON comp.location_id = l.id
+                            WHERE comp.common_issue_id = c.id
+                            LIMIT 1) as location_desc,
+                           COUNT(DISTINCT comp_all.id) FILTER (WHERE comp_all.source_type = 'FUMAPO') as complain_count,
+                           COUNT(DISTINCT comp_all.id) FILTER (WHERE comp_all.source_type = 'SOUIKUFUU') as souikufuu_count
+                    FROM common_issues c
+                    LEFT JOIN complains comp_all ON c.id = comp_all.common_issue_id
                 """
                 params = []
                 if status:
-                    query += " WHERE status = %s"
+                    query += " WHERE c.status = %s"
                     params.append(status)
                 
-                query += " ORDER BY priority_score DESC, updated_at DESC"
+                query += " GROUP BY c.id"
+                query += " ORDER BY c.priority_score DESC, c.updated_at DESC"
                 
                 cur.execute(query, params)
                 rows = cur.fetchall()
@@ -42,27 +53,27 @@ def get_common_issues(status: Optional[str] = None):
                 issues = []
                 for r in rows:
                     issues.append(
-                        CommonIssueResponse(
+                        IssueResponse(
                             id=r[0],
                             title=r[1],
                             priority_score=r[2],
-                            symptoms_summary=r[3],
-                            root_cause_analysis=r[4] if isinstance(r[4], dict) else json.loads(r[4]),
-                            suggested_actions=r[5] if isinstance(r[5], list) else json.loads(r[5]),
-                            status=r[6],
-                            leader_user_id=r[7],
-                            leader_name=r[8],
-                            updated_at=r[9]
+                            location=r[6] or "不明な場所",
+                            complain_count=r[7],
+                            souikufuu_count=r[8],
+                            status=r[3],
+                            updated_at=r[5],
+                            leader=r[4]
                         )
                     )
                 return issues
     except Exception as e:
+        logger.error(f"共通課題一覧の取得中にエラーが発生しました: {e}")
         raise HTTPException(
             status_code=500,
             detail=f"共通課題一覧の取得中にエラーが発生しました: {e}"
         )
 
-@router.get("/issues/{issue_id}", response_model=CommonIssueResponse)
+@router.get("/issues/{issue_id}", response_model=IssueDetailResponse)
 def get_common_issue_detail(issue_id: str):
     """
     指定された共通課題の詳細情報と、紐づく不満リスト、および解決アイデア一覧を返します（ドリルダウン機能）。
@@ -73,11 +84,15 @@ def get_common_issue_detail(issue_id: str):
                 # 1. 共通課題サマリーの取得
                 cur.execute(
                     """
-                    SELECT id, title, priority_score, symptoms_summary, 
-                           root_cause_analysis, suggested_actions, status, 
-                           leader_user_id, leader_name, updated_at
-                    FROM common_issues
-                    WHERE id = %s;
+                    SELECT c.id, c.title, c.priority_score, c.status, c.leader_name, c.updated_at,
+                           c.root_cause_analysis,
+                           (SELECT CONCAT(l.facility_name, ' ', l.floor, ' (', l.equipment_name, ')') 
+                            FROM complains comp
+                            LEFT JOIN locations l ON comp.location_id = l.id
+                            WHERE comp.common_issue_id = c.id
+                            LIMIT 1) as location_desc
+                    FROM common_issues c
+                    WHERE c.id = %s;
                     """,
                     (issue_id,)
                 )
@@ -88,40 +103,54 @@ def get_common_issue_detail(issue_id: str):
                         detail=f"共通課題 ID '{issue_id}' は見つかりません。"
                     )
                 
+                title = issue_row[1]
+                rc_analysis = issue_row[6]
+                why_dict = rc_analysis if isinstance(rc_analysis, dict) else json.loads(rc_analysis)
+                
+                # root_cause を [ { "step": 1, "text": "..." } ] 形式に変換
+                root_cause_list = []
+                if isinstance(why_dict, dict):
+                    for key in sorted(why_dict.keys()):
+                        if key.startswith("why"):
+                            try:
+                                depth = int(key.replace("why", ""))
+                            except ValueError:
+                                depth = 1
+                            root_cause_list.append({
+                                "step": depth,
+                                "text": why_dict[key]
+                            })
+                
                 # 2. 紐づく個々の不満リストを取得（ロケーション情報も JOIN）
                 cur.execute(
                     """
-                    SELECT f.id, f.user_id, f.location_id, f.source_type, f.raw_text, 
-                           f.symptoms, f.cluster_status, f.business_category, f.submitted_at,
-                           l.facility_name, l.floor, l.area_name, l.equipment_name,
-                           f.resolution_text, f.execution_result
-                    FROM fuman_submissions f
-                    LEFT JOIN locations l ON f.location_id = l.id
-                    WHERE f.common_issue_id = %s
-                    ORDER BY f.submitted_at DESC;
+                    SELECT c.id, c.complain_text, c.location_id, c.user_name, 
+                           c.status, c.cluster_status, c.points, c.submitted_at,
+                           l.facility_name, l.floor
+                    FROM complains c
+                    LEFT JOIN locations l ON c.location_id = l.id
+                    WHERE c.common_issue_id = %s
+                    ORDER BY c.submitted_at DESC;
                     """,
                     (issue_id,)
                 )
-                fuman_rows = cur.fetchall()
-                fuman_list = []
-                for f in fuman_rows:
-                    fuman_list.append(
-                        FumanDetailResponse(
+                complain_rows = cur.fetchall()
+                complain_list = []
+                for f in complain_rows:
+                    loc_name = f"{f[8]} {f[9]}" if f[8] else None
+                    complain_list.append(
+                        ComplainResponse(
                             id=f[0],
-                            user_id=f[1],
+                            complain_text=f[1],
                             location_id=f[2],
-                            source_type=f[3],
-                            raw_text=f[4],
-                            symptoms=f[5] if isinstance(f[5], dict) else json.loads(f[5]),
-                            cluster_status=f[6],
-                            business_category=f[7],
-                            submitted_at=f[8],
-                            facility_name=f[9],
-                            floor=f[10],
-                            area_name=f[11],
-                            equipment_name=f[12],
-                            resolution_text=f[13],
-                            execution_result=f[14]
+                            location_name=loc_name,
+                            user_name=f[3],
+                            status=f[4],
+                            submitted_at=f[7],
+                            points=f[6],
+                            cluster_status=f[5],
+                            issue_id=issue_id,
+                            issue_title=title
                         )
                     )
                 
@@ -152,23 +181,20 @@ def get_common_issue_detail(issue_id: str):
                         )
                     )
                 
-                return CommonIssueResponse(
+                return IssueDetailResponse(
                     id=issue_row[0],
-                    title=issue_row[1],
+                    title=title,
                     priority_score=issue_row[2],
-                    symptoms_summary=issue_row[3],
-                    root_cause_analysis=issue_row[4] if isinstance(issue_row[4], dict) else json.loads(issue_row[4]),
-                    suggested_actions=issue_row[5] if isinstance(issue_row[5], list) else json.loads(issue_row[5]),
-                    status=issue_row[6],
-                    leader_user_id=issue_row[7],
-                    leader_name=issue_row[8],
-                    updated_at=issue_row[9],
-                    fuman_submissions=fuman_list,
+                    location=issue_row[7] or "不明な場所",
+                    status=issue_row[3],
+                    root_cause=root_cause_list,
+                    submissions=complain_list,
                     ideas=idea_list
                 )
     except HTTPException:
         raise
     except Exception as e:
+        logger.error(f"共通課題詳細の取得中にエラーが発生しました: {e}")
         raise HTTPException(
             status_code=500,
             detail=f"共通課題詳細の取得中にエラーが発生しました: {e}"
@@ -217,6 +243,7 @@ def propose_resolution_idea(issue_id: str, req: IdeaCreateRequest):
     except HTTPException:
         raise
     except Exception as e:
+        logger.error(f"解決アイデアの提案中にエラーが発生しました: {e}")
         raise HTTPException(
             status_code=500,
             detail=f"解決アイデアの提案中にエラーが発生しました: {e}"
@@ -286,6 +313,7 @@ def assign_leader_to_idea(idea_id: str, req: AssignLeaderRequest):
     except HTTPException:
         raise
     except Exception as e:
+        logger.error(f"立候補の処理中にエラーが発生しました: {e}")
         raise HTTPException(
             status_code=500,
             detail=f"立候補の処理中にエラーが発生しました: {e}"
@@ -362,6 +390,7 @@ def complete_idea(idea_id: str):
     except HTTPException:
         raise
     except Exception as e:
+        logger.error(f"解決完了処理中にエラーが発生しました: {e}")
         raise HTTPException(
             status_code=500,
             detail=f"解決完了処理中にエラーが発生しました: {e}"
@@ -381,10 +410,10 @@ def get_map_points():
                     SELECT 
                         l.id, l.facility_name, l.floor, l.area_name, l.equipment_name, 
                         COALESCE(l.latitude, 0.0), COALESCE(l.longitude, 0.0),
-                        COUNT(DISTINCT f.common_issue_id) FILTER (WHERE f.common_issue_id IS NOT NULL) AS issue_count,
-                        COUNT(f.id) AS complaint_count
+                        COUNT(DISTINCT c.common_issue_id) FILTER (WHERE c.common_issue_id IS NOT NULL) AS issue_count,
+                        COUNT(c.id) AS complaint_count
                     FROM locations l
-                    LEFT JOIN fuman_submissions f ON l.id = f.location_id
+                    LEFT JOIN complains c ON l.id = c.location_id
                     GROUP BY l.id, l.facility_name, l.floor, l.area_name, l.equipment_name, l.latitude, l.longitude;
                     """
                 )
@@ -399,8 +428,8 @@ def get_map_points():
                         """
                         SELECT DISTINCT c.id, c.title, c.status
                         FROM common_issues c
-                        JOIN fuman_submissions f ON c.id = f.common_issue_id
-                        WHERE f.location_id = %s;
+                        JOIN complains comp ON c.id = comp.common_issue_id
+                        WHERE comp.location_id = %s;
                         """,
                         (loc_id,)
                     )
@@ -423,6 +452,7 @@ def get_map_points():
                     )
                 return map_points
     except Exception as e:
+        logger.error(f"地図集約データの取得中にエラーが発生しました: {e}")
         raise HTTPException(
             status_code=500,
             detail=f"地図集約データの取得中にエラーが発生しました: {e}"

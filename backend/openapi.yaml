@@ -1,0 +1,273 @@
+openapi: 3.1.0
+info:
+  title: ふまぽ 不満・共通課題 API
+  version: 0.1.0
+  description: |
+    不満投稿・深掘り質問・共通課題取得のためのAPI仕様。
+    DBやAI連携を含めた実装に対応。
+servers:
+  - url: /api/v1
+    description: ローカルAPIサーバー
+paths:
+  /deepdive-questions:
+    post:
+      summary: 深掘り質問生成
+      description: 不満文とロケーション情報に応じて、AI深掘り用の質問と4択を返す。
+      operationId: createDeepDiveQuestion
+      tags:
+        - complains
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeepDiveQuestionRequest'
+      responses:
+        '200':
+          description: 深掘り質問の生成成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeepDiveQuestionResponse'
+  /complains:
+    post:
+      summary: 不満投稿
+      description: 不満を新規登録し、投稿結果を返す。
+      operationId: createComplain
+      tags:
+        - complains
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateComplainRequest'
+      responses:
+        '201':
+          description: 不満投稿成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComplainResponse'
+    get:
+      summary: 不満一覧取得
+      operationId: listComplains
+      tags:
+        - complains
+      responses:
+        '200':
+          description: 不満一覧
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ComplainResponse'
+  /complains/{complain_id}:
+    get:
+      summary: 不満詳細取得
+      operationId: getComplain
+      tags:
+        - complains
+      parameters:
+        - $ref: '#/components/parameters/ComplainId'
+      responses:
+        '200':
+          description: 不満詳細
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComplainResponse'
+        '404':
+          description: 不満が存在しない
+  /issues:
+    get:
+      summary: 共通課題一覧取得
+      operationId: listIssues
+      tags:
+        - issues
+      responses:
+        '200':
+          description: 共通課題一覧
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/IssueResponse'
+  /issues/{issue_id}:
+    get:
+      summary: 共通課題詳細取得
+      operationId: getIssue
+      tags:
+        - issues
+      parameters:
+        - $ref: '#/components/parameters/IssueId'
+      responses:
+        '200':
+          description: 共通課題詳細
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueDetailResponse'
+        '404':
+          description: 共通課題が存在しない
+components:
+  parameters:
+    ComplainId:
+      name: complain_id
+      in: path
+      required: true
+      schema:
+        type: string
+    IssueId:
+      name: issue_id
+      in: path
+      required: true
+      schema:
+        type: string
+  schemas:
+    DeepDiveQuestionRequest:
+      type: object
+      required:
+        - complain_text
+      properties:
+        complain_text:
+          type: string
+          maxLength: 200
+        location_id:
+          type: string
+          maxLength: 100
+        location_name:
+          type: string
+          maxLength: 200
+    DeepDiveQuestionResponse:
+      type: object
+      required:
+        - question
+        - choices
+      properties:
+        question:
+          type: string
+        choices:
+          type: array
+          items:
+            type: string
+        location_name:
+          type: string
+    CreateComplainRequest:
+      type: object
+      required:
+        - complain_text
+      properties:
+        complain_text:
+          type: string
+          maxLength: 200
+        location_id:
+          type: string
+          maxLength: 100
+        location_name:
+          type: string
+        user_name:
+          type: string
+          maxLength: 100
+    ComplainResponse:
+      type: object
+      required:
+        - id
+        - complain_text
+        - status
+        - submitted_at
+        - points
+        - cluster_status
+      properties:
+        id:
+          type: string
+        complain_text:
+          type: string
+        location_id:
+          type: string
+        location_name:
+          type: string
+        user_name:
+          type: string
+        status:
+          type: string
+          enum: [PENDING, CLUSTERED, ISOLATED]
+        submitted_at:
+          type: string
+        points:
+          type: integer
+        cluster_status:
+          type: string
+          enum: [PENDING, CLUSTERED, ISOLATED]
+        issue_id:
+          type: string
+        issue_title:
+          type: string
+    IssueResponse:
+      type: object
+      required:
+        - id
+        - title
+        - priority_score
+        - location
+        - complain_count
+        - souikufuu_count
+        - status
+        - updated_at
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        priority_score:
+          type: integer
+        location:
+          type: string
+        complain_count:
+          type: integer
+        souikufuu_count:
+          type: integer
+        status:
+          type: string
+          enum: [OPEN, IN_PROGRESS, RESOLVED]
+        updated_at:
+          type: string
+        leader:
+          type: string
+    IssueDetailResponse:
+      type: object
+      required:
+        - id
+        - title
+        - priority_score
+        - location
+        - status
+        - root_cause
+        - submissions
+        - ideas
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        priority_score:
+          type: integer
+        location:
+          type: string
+        status:
+          type: string
+          enum: [OPEN, IN_PROGRESS, RESOLVED]
+        root_cause:
+          type: array
+          items:
+            type: object
+        submissions:
+          type: array
+          items:
+            type: object
+        ideas:
+          type: array
+          items:
+            type: object
